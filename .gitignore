@@ -1,0 +1,9 @@
+.venv/
+data/raw/
+data/processed/
+results/*.pt
+results/*.safetensors
+checkpoints/
+__pycache__/
+.DS_Store
+*.ipynb_checkpoints
