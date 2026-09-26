@@ -54,7 +54,7 @@ def train_split(split: str, a: argparse.Namespace) -> None:
         lr_scheduler_type="cosine",
         warmup_steps=0.05,  # fraction of total steps
         beta=a.beta,
-        max_length=a.max_length,
+        max_length=a.max_length,  # data is pre-fit to 512 by 02; this should never truncate
         gradient_checkpointing=True,
         logging_steps=10,
         save_strategy="epoch",
@@ -89,7 +89,7 @@ def main() -> None:
     ap.add_argument("--beta", type=float, default=0.1)
     ap.add_argument("--batch-size", type=int, default=1)
     ap.add_argument("--grad-accum", type=int, default=16)
-    ap.add_argument("--max-length", type=int, default=384)
+    ap.add_argument("--max-length", type=int, default=512)
     ap.add_argument("--seed", type=int, default=0)
     a = ap.parse_args()
 

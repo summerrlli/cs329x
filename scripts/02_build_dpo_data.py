@@ -11,6 +11,10 @@ so far (earlier turns continue with the response the rater chose), `chosen`
 and `rejected` are single assistant messages. Only pairs where the chosen
 response scored strictly higher are kept.
 
+Long conversations are fit to MAX_TOKENS by dropping the oldest turns of
+history, so chosen/rejected responses are never truncated. Pairs that do not
+fit even with no history (~0.5%) are dropped.
+
 Run: uv run python scripts/02_build_dpo_data.py
 Writes: data/processed/dpo/{US-1,US-2,UK-1,UK-2,heldout-US,heldout-UK}.jsonl
         data/processed/dpo/rater_splits.csv
@@ -21,12 +25,15 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from datasets import load_dataset
+from transformers import AutoTokenizer
 
 REPO = "HannahRoseKirk/prism-alignment"
 COUNTRIES = {"United States": "US", "United Kingdom": "UK"}
 HELDOUT_FRAC = 0.2
 SEED = 0
 OUT = Path("data/processed/dpo")
+MODEL = "google/gemma-2-2b-it"
+MAX_TOKENS = 512
 
 
 def split_raters(survey: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
@@ -88,6 +95,25 @@ def build_pairs(utts: pd.DataFrame) -> pd.DataFrame:
     ]
 
 
+def fit_to_length(pairs: pd.DataFrame, tok) -> pd.DataFrame:
+    """Drop oldest history turns until prompt + longer response fits MAX_TOKENS."""
+    n_tokens = lambda msgs: len(tok.apply_chat_template(msgs, return_dict=True)["input_ids"])
+    prompts, dropped_turns, keep = [], [], []
+    for prompt, cho, rej in zip(pairs["prompt"], pairs["chosen"], pairs["rejected"]):
+        longer = max(cho, rej, key=lambda m: len(m[0]["content"]))
+        k = 0
+        while n_tokens(prompt[2 * k:] + longer) > MAX_TOKENS and 2 * k < len(prompt) - 1:
+            k += 1
+        prompt = prompt[2 * k:]
+        keep.append(max(n_tokens(prompt + cho), n_tokens(prompt + rej)) <= MAX_TOKENS)
+        prompts.append(prompt)
+        dropped_turns.append(k)
+    pairs = pairs.assign(prompt=prompts, history_turns_dropped=dropped_turns)
+    print(f"fit to {MAX_TOKENS} tokens: trimmed history in {(pairs['history_turns_dropped'] > 0).mean():.1%} "
+          f"of pairs, dropped {1 - np.mean(keep):.1%} that don't fit\n")
+    return pairs[keep]
+
+
 def main() -> None:
     rng = np.random.default_rng(SEED)
     survey = load_dataset(REPO, "survey", split="train").to_pandas()
@@ -96,6 +122,7 @@ def main() -> None:
     survey["region"] = survey["location"].map(lambda loc: COUNTRIES.get(loc["reside_country"]))
     splits = split_raters(survey[survey["region"].notna()], rng)
     pairs = build_pairs(utts).merge(splits, on="user_id")
+    pairs = fit_to_length(pairs, AutoTokenizer.from_pretrained(MODEL))
 
     train_splits = [f"{r}-{i}" for r in COUNTRIES.values() for i in (1, 2)]
     n_train = pairs[pairs["split"].isin(train_splits)].groupby("split").size().min()
