@@ -10,7 +10,7 @@ direction, so steering is evaluated on unseen prompts.
 Run: uv run python scripts/07_generate.py --alphas -4 -2 0 2 4 --layer 12
      uv run python scripts/07_generate.py --adapter checkpoints/dpo/US-1/final
 Writes: results/generations/<name>.jsonl (one row per prompt x alpha, with locale
-        marker counts), and prints a per-alpha marker summary.
+        marker counts and style features), and prints a per-alpha marker summary.
 """
 
 import argparse
@@ -26,6 +26,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from cs329x.data import cue_free_requests
 from cs329x.locale_markers import count_markers
+from cs329x.style import style_features
 
 MODEL = "google/gemma-2-2b-it"
 DIRECTIONS = Path("results/region_direction/directions.pt")
@@ -113,7 +114,8 @@ def main() -> None:
         for pid, (prompt, text) in enumerate(zip(prompts, texts)):
             rows.append({"prompt_id": pid, "prompt": prompt, "model": model_name,
                          "alpha": alpha, "layer": a.layer if alpha else None,
-                         "text": text, "n_chars": len(text), **count_markers(text)})
+                         "text": text, "n_chars": len(text), **count_markers(text),
+                         **style_features(text)})
 
     df = pd.DataFrame(rows)
     OUT.mkdir(parents=True, exist_ok=True)

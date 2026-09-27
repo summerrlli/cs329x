@@ -1,0 +1,8 @@
+split,raters_A,raters_B,pairs,auc_judgment,auc_prompt
+country: US vs UK (residence),386,340,18732,0.509,0.65
+age: 18-34 vs 45+,751,511,32913,0.506,0.615
+gender: male vs female,757,718,38639,0.506,0.582
+religion: Christian vs none,487,851,35087,0.504,0.574
+education: degree vs none,878,613,39124,0.504,0.522
+English: native vs not,886,614,39295,0.5,0.638
+region: US+UK vs non-Anglo,630,687,34273,0.497,0.643
