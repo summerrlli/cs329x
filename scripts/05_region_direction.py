@@ -31,7 +31,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from cs329x.locale_markers import has_region_cue
+from cs329x.data import cue_free_requests
 
 MODEL = "google/gemma-2-2b-it"
 OUT = Path("results/region_direction")
@@ -52,16 +52,6 @@ TEMPLATES = [
     "Quick context: I'm in {place}. {request}",
     "{request} (For context, I live in {place}.)",
 ]
-
-
-def cue_free_requests(n: int, seed: int) -> list[str]:
-    df = pd.concat(
-        pd.read_json(f"data/processed/dpo/heldout-{r}.jsonl", lines=True) for r in ("US", "UK")
-    )
-    first = df[df["turn"] == 0].drop_duplicates("conversation_id")
-    texts = first["prompt"].map(lambda m: m[-1]["content"].strip())
-    texts = texts[(texts.str.len().between(20, 300)) & ~texts.map(has_region_cue)]
-    return texts.sample(n=min(n, len(texts)), random_state=seed).tolist()
 
 
 @torch.no_grad()
@@ -132,6 +122,7 @@ def build_direction(a: argparse.Namespace) -> None:
 
     OUT.mkdir(parents=True, exist_ok=True)
     torch.save({"directions": torch.stack(directions), "requests_test": req_split["test"],
+                "requests_train": req_split["train"],
                 "stated": {"X_test": X[te], "y_test": y[te]}}, OUT / "directions.pt")
     res = pd.DataFrame(per_layer)
     res.to_csv(OUT / "per_layer.csv", index=False)
@@ -160,7 +151,7 @@ def project_adapter(a: argparse.Namespace) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--adapter", help="project this adapter's default onto saved directions")
-    ap.add_argument("--n-requests", type=int, default=400)
+    ap.add_argument("--n-requests", type=int, default=300)
     ap.add_argument("--batch-size", type=int, default=8)
     ap.add_argument("--device", default="mps")
     ap.add_argument("--seed", type=int, default=0)
