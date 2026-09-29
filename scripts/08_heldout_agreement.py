@@ -13,6 +13,9 @@ the noise floor any two fine-tunes produce.
 
 Run: uv run python scripts/08_heldout_agreement.py
      uv run python scripts/08_heldout_agreement.py --limit 20 --device cpu   # smoke test
+     uv run python scripts/08_heldout_agreement.py --adapters US-1-inj25=checkpoints/dpo/US-1-inj25/final \
+         UK-1=checkpoints/dpo/UK-1/final UK-2=checkpoints/dpo/UK-2/final \
+         --heldout US=heldout-US-inj25 --out results/positive_control/rq3_inj25   # positive control
 Writes: results/rq3/margins.csv.gz (pair x model), results/rq3/summary.json
 """
 
@@ -94,11 +97,14 @@ def main() -> None:
     ap.add_argument("--limit", type=int, default=None, help="pairs per country (smoke test)")
     ap.add_argument("--n-boot", type=int, default=1000)
     ap.add_argument("--adapters", nargs="+", default=None, help="name=path pairs")
+    ap.add_argument("--heldout", nargs="+", default=[], help="region=split overrides, e.g. US=heldout-US-inj25")
+    ap.add_argument("--out", type=Path, default=OUT)
     a = ap.parse_args()
     adapters = dict(x.split("=", 1) for x in a.adapters) if a.adapters else ADAPTERS
+    heldout = {"US": "heldout-US", "UK": "heldout-UK"} | dict(x.split("=", 1) for x in a.heldout)
 
     pairs = pd.concat(
-        pd.read_json(f"data/processed/dpo/heldout-{r}.jsonl", lines=True).head(a.limit)
+        pd.read_json(f"data/processed/dpo/{heldout[r]}.jsonl", lines=True).head(a.limit)
         for r in ("US", "UK")
     ).reset_index(drop=True)
 
@@ -134,10 +140,10 @@ def main() -> None:
         pairs[f"margin_{name}"] = m
         pairs[f"agree_{name}"] = np.where(m > 0, 1.0, np.where(m < 0, 0.0, 0.5))
 
-    OUT.mkdir(parents=True, exist_ok=True)
+    a.out.mkdir(parents=True, exist_ok=True)
     keep = ["user_id", "region", "interaction_id", "turn", "margin", "chosen_model", "rejected_model"]
     pairs[keep + [c for c in pairs if c.startswith(("margin_", "agree_"))]].to_csv(
-        OUT / "margins.csv.gz", index=False
+        a.out / "margins.csv.gz", index=False
     )
 
     names = list(adapters)
@@ -146,7 +152,7 @@ def main() -> None:
     print(table.round(3).to_string())
 
     summary = {"n_pairs": {c: int((pairs["region"] == c).sum()) for c in ("US", "UK")},
-               "agreement": table.round(4).to_dict()}
+               "agreement": table.round(4).to_dict(), "heldout": heldout}
     us = [n for n in names if n.startswith("US")]
     uk = [n for n in names if n.startswith("UK")]
     contrasts = {"US_vs_UK (main)": (us, uk)}
@@ -162,7 +168,7 @@ def main() -> None:
         ci = bootstrap(pairs, lambda d: interaction(d, ma, mb), a.n_boot, seed=0)
         summary["interaction"][label] = {"estimate": est, "ci95": ci}
         print(f"{label:>26}: {est:+.4f}  95% CI [{ci[0]:+.4f}, {ci[1]:+.4f}]")
-    (OUT / "summary.json").write_text(json.dumps(summary, indent=1))
+    (a.out / "summary.json").write_text(json.dumps(summary, indent=1))
 
 
 if __name__ == "__main__":
