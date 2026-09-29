@@ -1,0 +1,38 @@
+{
+ "n_pairs": {
+  "US": 1883,
+  "UK": 1800
+ },
+ "agreement": {
+  "UK": {
+   "agree_US-1-inj50": 0.4706,
+   "agree_UK-1": 0.6339,
+   "agree_UK-2": 0.6156
+  },
+  "US": {
+   "agree_US-1-inj50": 0.5927,
+   "agree_UK-1": 0.5316,
+   "agree_UK-2": 0.5263
+  }
+ },
+ "heldout": {
+  "US": "heldout-US-inj50",
+  "UK": "heldout-UK"
+ },
+ "interaction": {
+  "US_vs_UK (main)": {
+   "estimate": 0.21789476013453707,
+   "ci95": [
+    0.17217053281451114,
+    0.27180446397032626
+   ]
+  },
+  "UK-1_vs_UK-2 (control)": {
+   "estimate": -0.013022658877677395,
+   "ci95": [
+    -0.044151051047382,
+    0.02041452901453894
+   ]
+  }
+ }
+}
