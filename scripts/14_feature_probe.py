@@ -14,10 +14,16 @@ No new inference: everything comes from saved margins.
    held-out pairs), US vs UK. A model difference with no rater difference must
    come from something other than judgments on that feature, e.g. prompts.
 
+4. For a feature where the region adapters differ (default ends_with_question),
+   candidate channels: the model gap split by PRISM conversation type and turn,
+   the raters' preference in the same splits, and whether the PRISM chatbots
+   that use the feature are preferred more by one country.
+
 CIs bootstrap held-out raters (1, 2) or raters (3).
 
 Run: uv run python scripts/14_feature_probe.py
 Writes: results/feature_probe/{shorter_dose,region_features,rater_features}.csv
+        results/feature_probe/mechanism_{context,chatbots}.csv
 """
 
 import json
@@ -133,6 +139,47 @@ def rater_features() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def mechanism(feature: str = "ends_with_question") -> tuple[pd.DataFrame, pd.DataFrame]:
+    from datasets import load_dataset
+
+    utts = load_dataset("HannahRoseKirk/prism-alignment", "utterances", split="train").to_pandas()
+    ctype = utts.drop_duplicates("conversation_id").set_index("conversation_id")["conversation_type"]
+
+    m, held = load_run(Path("results/rq3"))
+    d = feature_diff(held)[feature].to_numpy()
+    ok = d != 0
+    P = {mod: prefers_more(m[f"margin_{mod}"].to_numpy(), d) for mod in REGION}
+    heldf = held.assign(ctype=held["conversation_id"].map(ctype), later_turn=held["turn"] > 0,
+                        US_models=(P["US-1"] + P["US-2"]) / 2, UK_models=(P["UK-1"] + P["UK-2"]) / 2)[ok]
+    train = pd.concat([pd.read_json(DPO / f"{s}.jsonl", lines=True).assign(region=s[:2]) for s in REGION],
+                      ignore_index=True)
+    dt = feature_diff(train)[feature].to_numpy()
+    trainf = train.assign(ctype=train["conversation_id"].map(ctype), later_turn=train["turn"] > 0,
+                          pref=(dt > 0).astype(float))[dt != 0]
+    rows = []
+    for col in ("ctype", "later_turn"):
+        for level, g in heldf.groupby(col):
+            t = trainf[trainf[col] == level]
+            rows.append({"split_by": col, "level": level, "heldout_pairs": len(g),
+                         "US_models": g["US_models"].mean(), "UK_models": g["UK_models"].mean(),
+                         "model_gap": g["US_models"].mean() - g["UK_models"].mean(),
+                         "train_raters_US": t.loc[t["region"] == "US", "pref"].mean(),
+                         "train_raters_UK": t.loc[t["region"] == "UK", "pref"].mean(),
+                         "train_pairs": len(t)})
+    context = pd.DataFrame(rows)
+
+    side = lambda col, win: pd.DataFrame({"region": train["region"], "model": train[f"{col}_model"],
+                                          "has": train[col].map(lambda x: style_features(x[0]["content"])[feature]),
+                                          "win": win})
+    long = pd.concat([side("chosen", 1), side("rejected", 0)])
+    wins = long.groupby(["model", "region"])["win"].agg(["mean", "size"]).unstack()
+    bots = pd.DataFrame({"feature_rate": long.groupby("model")["has"].mean(),
+                         "win_US": wins[("mean", "US")], "win_UK": wins[("mean", "UK")],
+                         "n": wins[("size", "US")] + wins[("size", "UK")]})
+    bots = bots[bots["n"] >= 200].assign(UK_minus_US_win=lambda b: b["win_UK"] - b["win_US"])
+    return context, bots.sort_values("feature_rate", ascending=False)
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     for name, fn in [("shorter_dose", shorter_dose), ("region_features", region_features),
@@ -140,6 +187,12 @@ def main() -> None:
         df = fn()
         df.to_csv(OUT / f"{name}.csv", index=False)
         print(f"\n{name}\n{df.round(3).to_string(index=False)}", flush=True)
+    context, bots = mechanism()
+    context.to_csv(OUT / "mechanism_context.csv", index=False)
+    bots.to_csv(OUT / "mechanism_chatbots.csv")
+    rho = bots["feature_rate"].corr(bots["UK_minus_US_win"], method="spearman")
+    print(f"\nmechanism: context\n{context.round(3).to_string(index=False)}")
+    print(f"\nmechanism: chatbots (Spearman feature rate vs UK-US win diff = {rho:.2f})\n{bots.round(3).to_string()}")
 
 
 if __name__ == "__main__":
