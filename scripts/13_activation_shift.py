@@ -8,9 +8,17 @@ h_adapter(prompt) - h_untuned(prompt) at the last prompt token, per layer. Then:
     region  - stated-US minus stated-UK (from 05_region_direction.py)
     concise - "keep it brief" minus "answer in detail" suffixes on the same requests
     prose   - "plain paragraphs, no lists" minus "use a bulleted list"
+    own_short - prompts where the untuned model's own greedy answer ended early
+              (< SHORT_TOKENS) minus prompts where it ran to the 256-token cap, from
+              results/generations/untuned.jsonl (07_generate.py). Instruction-built
+              directions capture "was told to be brief"; this one captures what the
+              model itself is about to do. Its prompts are disjoint from the shift prompts.
   The injected positive-control adapters should align with `concise` more as the
   dose grows; the region adapters would align with `region` if DPO encoded it.
 - Shared shift: cos of each region adapter's v with the mean v of the four.
+- Injection component: for each US-1-inj* adapter, v_inj - v_US-1. Both were trained on
+  the same raters' pairs and differ only in the injected labels, so this isolates what
+  the injection installed. Reference: (v_US-1 - v_US-2) / sqrt(2).
 - Between vs within country: the US-minus-UK difference of adapter shifts,
   mean(v_US) - mean(v_UK), against the same-country differences v_US-1 - v_US-2
   and v_UK-1 - v_UK-2 (norms and cos with the region direction).
@@ -20,7 +28,7 @@ CIs bootstrap prompts.
 
 Run: uv run python scripts/13_activation_shift.py
      uv run python scripts/13_activation_shift.py --n-prompts 40 --device cpu   # smoke test
-Writes: results/activation_shift/{per_adapter,between_within}.csv
+Writes: results/activation_shift/{per_adapter,between_within,injection}.csv
         results/activation_shift/shifts.pt (per-prompt deltas; gitignored)
 """
 
@@ -43,6 +51,8 @@ _spec.loader.exec_module(rd)
 
 OUT = Path("results/activation_shift")
 REGION = ["US-1", "US-2", "UK-1", "UK-2"]
+UNTUNED_GENERATIONS = Path("results/generations/untuned.jsonl")
+SHORT_TOKENS, CAP_TOKENS = 200, 255
 CONTRASTS = {  # name: (positive suffix, negative suffix)
     "concise": ("Please keep your answer brief.", "Please answer in detail."),
     "prose": ("Answer in plain paragraphs, with no lists or headers.",
@@ -62,6 +72,20 @@ def contrast_directions(model, tok, requests: list[str], batch_size: int) -> dic
         Xn = rd.last_token_states(model, tok, [f"{r} {neg}" for r in requests], batch_size)
         out[name] = Xp.mean(0) - Xn.mean(0)
     return out
+
+
+def own_short_direction(model, tok, batch_size: int) -> torch.Tensor | None:
+    """[n_layers + 1, d] mean(prompts answered briefly) - mean(prompts answered to the cap)."""
+    if not UNTUNED_GENERATIONS.exists():
+        print(f"no {UNTUNED_GENERATIONS}; skipping own_short direction")
+        return None
+    g = pd.read_json(UNTUNED_GENERATIONS, lines=True)
+    g = g[g["alpha"] == 0] if "alpha" in g else g
+    n_tok = g["text"].map(lambda t: len(tok(t)["input_ids"]))
+    short, long = g.loc[n_tok < SHORT_TOKENS, "prompt"].tolist(), g.loc[n_tok >= CAP_TOKENS, "prompt"].tolist()
+    print(f"own_short direction: {len(short)} short-answer vs {len(long)} capped prompts")
+    return (rd.last_token_states(model, tok, short, batch_size).mean(0)
+            - rd.last_token_states(model, tok, long, batch_size).mean(0))
 
 
 def boot_ci(deltas: torch.Tensor, stat, n_boot: int, seed: int = 0) -> list[float]:
@@ -93,6 +117,9 @@ def main() -> None:
 
     model, tok = rd.load_model(a.device, None)
     concept = {"region": region_dir, **contrast_directions(model, tok, contrast_reqs, a.batch_size)}
+    own = own_short_direction(model, tok, a.batch_size)
+    if own is not None:
+        concept["own_short"] = own
     X_base = rd.last_token_states(model, tok, prompts, a.batch_size)
 
     deltas = {}
@@ -153,19 +180,36 @@ def main() -> None:
                                 **{f"cos_{c}": cos(dv, dirs[layer]) for c, dirs in concept.items()}})
     between_within = pd.DataFrame(bw_rows)
 
+    inj_rows = []
+    injected = [n for n in deltas if n.startswith("US-1-inj")]
+    if injected and "US-1" in deltas:
+        comps = {n: deltas[n] - deltas["US-1"] for n in injected}
+        if "US-2" in deltas:
+            comps["reference: (US-1 - US-2)/sqrt2"] = (deltas["US-1"] - deltas["US-2"]) / np.sqrt(2)
+        for label, D in comps.items():
+            for layer in range(1, n_layers):
+                v = D[:, layer].mean(0)
+                inj_rows.append({"component": label, "layer": layer, "norm": float(v.norm()),
+                                 **{f"cos_{c}": cos(v, dirs[layer]) for c, dirs in concept.items()}})
+    injection = pd.DataFrame(inj_rows)
+
     OUT.mkdir(parents=True, exist_ok=True)
     per_adapter.to_csv(OUT / "per_adapter.csv", index=False)
     between_within.to_csv(OUT / "between_within.csv", index=False)
+    injection.to_csv(OUT / "injection.csv", index=False)
     torch.save({"deltas": deltas, "concept": concept, "prompts": prompts}, OUT / "shifts.pt")
 
     show = [8, 12, 16, 20, 24]
-    cols = ["adapter", "layer", "shift_over_base_norm", "cos_region", "cos_concise", "cos_prose"] + \
+    cols = ["adapter", "layer", "shift_over_base_norm"] + [f"cos_{c}" for c in concept] + \
         (["cos_common"] if "cos_common" in per_adapter else [])
     print("\nPer-adapter shift vs concept directions")
     print(per_adapter[per_adapter["layer"].isin(show)][cols].round(3).to_string(index=False))
     if len(between_within):
         print("\nBetween- vs within-country difference of adapter shifts")
         print(between_within[between_within["layer"].isin(show)].round(3).to_string(index=False))
+    if len(injection):
+        print("\nInjection components (injected minus US-1) vs concept directions")
+        print(injection[injection["layer"].isin(show)].round(3).to_string(index=False))
 
 
 if __name__ == "__main__":
