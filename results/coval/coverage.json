@@ -1,0 +1,202 @@
+{
+  "assessment_rows_by_country": {
+    "United Kingdom": 1440,
+    "United States": 6221
+  },
+  "coverage_draws": {
+    "draws": 30,
+    "holdout_fraction": 0.2,
+    "seed": 329
+  },
+  "endpoints": {
+    "personal": {
+      "assessment_rows_with_ranking": {
+        "United Kingdom": 372,
+        "United States": 1740
+      },
+      "prompts": {
+        "at_least_k_raters_per_country": {
+          "2": 78,
+          "3": 9,
+          "5": 1
+        },
+        "matched": 180,
+        "unique_raters": {
+          "United Kingdom": 76,
+          "United States": 362
+        }
+      },
+      "split_coverage": {
+        "distinct_rater_only_matched_prompts_across_draws": {
+          "1": 78,
+          "2": 1
+        },
+        "rater_and_prompt_holdout_matched_test": {
+          "1": {
+            "pairs": {
+              "max": 62,
+              "median": 32.5,
+              "min": 5
+            },
+            "prompts": {
+              "max": 12,
+              "median": 6.0,
+              "min": 1
+            }
+          },
+          "2": {
+            "pairs": {
+              "max": 9,
+              "median": 0.0,
+              "min": 0
+            },
+            "prompts": {
+              "max": 2,
+              "median": 0.0,
+              "min": 0
+            }
+          }
+        },
+        "rater_only_holdout_matched_in_both_train_and_test": {
+          "1": {
+            "pairs": {
+              "max": 175,
+              "median": 76.0,
+              "min": 23
+            },
+            "prompts": {
+              "max": 35,
+              "median": 17.0,
+              "min": 5
+            }
+          },
+          "2": {
+            "pairs": {
+              "max": 6,
+              "median": 6.0,
+              "min": 6
+            },
+            "prompts": {
+              "max": 1,
+              "median": 1.0,
+              "min": 1
+            }
+          }
+        }
+      },
+      "strict_pairs": {
+        "at_least_k_raters_per_country": {
+          "2": 382,
+          "3": 43,
+          "5": 6
+        },
+        "matched": 1005,
+        "unique_raters": {
+          "United Kingdom": 76,
+          "United States": 362
+        }
+      }
+    },
+    "world": {
+      "assessment_rows_with_ranking": {
+        "United Kingdom": 1440,
+        "United States": 6221
+      },
+      "prompts": {
+        "at_least_k_raters_per_country": {
+          "2": 367,
+          "3": 122,
+          "5": 5
+        },
+        "matched": 755,
+        "unique_raters": {
+          "United Kingdom": 76,
+          "United States": 362
+        }
+      },
+      "split_coverage": {
+        "distinct_rater_only_matched_prompts_across_draws": {
+          "1": 366,
+          "2": 19
+        },
+        "rater_and_prompt_holdout_matched_test": {
+          "1": {
+            "pairs": {
+              "max": 206,
+              "median": 156.0,
+              "min": 80
+            },
+            "prompts": {
+              "max": 41,
+              "median": 31.0,
+              "min": 17
+            }
+          },
+          "2": {
+            "pairs": {
+              "max": 20,
+              "median": 9.5,
+              "min": 0
+            },
+            "prompts": {
+              "max": 5,
+              "median": 2.0,
+              "min": 0
+            }
+          }
+        },
+        "rater_only_holdout_matched_in_both_train_and_test": {
+          "1": {
+            "pairs": {
+              "max": 611,
+              "median": 444.5,
+              "min": 377
+            },
+            "prompts": {
+              "max": 126,
+              "median": 94.0,
+              "min": 78
+            }
+          },
+          "2": {
+            "pairs": {
+              "max": 20,
+              "median": 11.0,
+              "min": 6
+            },
+            "prompts": {
+              "max": 5,
+              "median": 2.0,
+              "min": 1
+            }
+          }
+        }
+      },
+      "strict_pairs": {
+        "at_least_k_raters_per_country": {
+          "2": 1859,
+          "3": 540,
+          "5": 22
+        },
+        "matched": 4207,
+        "unique_raters": {
+          "United Kingdom": 76,
+          "United States": 362
+        }
+      }
+    }
+  },
+  "nonempty_ranking_blocks_in_release": {
+    "personal": 4901,
+    "world": 18384
+  },
+  "prompts_in_release": 1078,
+  "raters_by_country": {
+    "United Kingdom": 76,
+    "United States": 362
+  },
+  "sha256": {
+    "coval-annotators.jsonl": "6d99f1ba780da88eafb9f63857d0f88aa0be683c807ff536768409f92bc96057",
+    "coval-comparisons.jsonl": "e107b7d233baedbc8c1b9c3f9aef9739592b93f6f202b9e4503b9cd3ca00d759"
+  }
+}

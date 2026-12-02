@@ -1,0 +1,306 @@
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage{iclr2026_conference,times}
+\input{math_commands.tex}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{array}
+\hypersetup{breaklinks=true}
+\graphicspath{{../figures/}}
+
+\title{Whose Preferences Did the Model Learn?\\Auditing Group-Split DPO with Content and Measurement Controls}
+\author{Summer Li\\Stanford University\\CS 329X: Human-Centered LLMs\\\texttt{summerli@stanford.edu}}
+\iclrfinalcopy
+\begin{document}
+\maketitle
+\lhead{CS 329X Final Project Report, Fall 2026}\thispagestyle{fancy}
+
+
+\begin{abstract}
+Group-split preference tuning changes both who supplies feedback and what they see. We audit direct preference optimization (DPO) using rater-disjoint evaluation, within-group training controls and controlled tests. In three Gemma and Qwen country comparisons, approximate training-inclusive intervals for the own-group interaction contain zero. A common-generator, common-judge prompt-bank experiment is inconclusive. Natural-text semantic pilots and a sparse autoencoder assay fail their validity checks. A synthetic semantic control succeeds: four fits favor an assigned policy rule on 83--96\% of held-out pairs with matched surface features. Historical adapter differences on that bank often fall below within-group discrepancies. Signed semantic features do not improve held-out log loss in a separate nine-contrast diagnostic. Together, these results establish sensitivity to one semantic rule and delimit what the present measurements support about rater groups.
+\end{abstract}
+
+\section{Introduction}
+
+Whose preferences does a preference-tuned language model learn? A model trained on one population's feedback might better serve that population, express its conventions, or acquire an internal representation associated with that population. These are different empirical claims. In conversational datasets, rater populations also choose different topics, write different prompts and receive different candidate responses. A difference between two group-trained adapters therefore need not identify a difference in the groups' judgments.
+
+We investigate this problem using PRISM, a participatory human-feedback dataset with self-reported demographics \citep{kirk2024prism}, and LoRA adapters trained with direct preference optimization (DPO) \citep{rafailov2023dpo}. The original motivating hypothesis was that US- versus UK-resident raters would induce a latent region profile in Gemma-2-2B-it. The study also includes Qwen2.5-1.5B-Instruct and a UK/continental-Europe comparison. We organize the evidence around three questions: whether group-specific training improves held-out own-group agreement; what observable content differences and controlled bank comparisons say about its explanation; and whether semantic or activation measurements are sufficiently validated to support a values or persona interpretation.
+
+
+We use same-group training halves and optimization repeats to gauge ordinary tuning variation. Content controls probe alternative explanations, and known-rule controls test whether measurements can recover an assigned preference.
+
+\section{Related work}
+\label{sec:related}
+PRISM documents heterogeneity in human feedback \citep{kirk2024prism}. DPO provides an implicit reward comparison without a separate reward model \citep{rafailov2023dpo}. Cultural alignment studies ask whom tuned models represent \citep{oh2026scpo,sana2026dempo,sun2026cuma}. Our audit focuses on the content and measurement controls needed to interpret differences between group-trained adapters. Activation steering and sparse dictionaries provide complementary measurement tools \citep{turner2023actadd,rimsky2024caa,lieberum2024gemmascope}.
+
+\section{An audit of group-split preference tuning}
+\label{sec:method}
+
+\subsection{Data and model training}
+
+PRISM contains 8,011 conversations from 1,500 participants across 75 countries \citep{kirk2024prism}. We use reported country of \emph{residence}, \texttt{location.reside\_country}; the inherited \texttt{special\_region} field describes birth and is not a substitute. Participants are separated into training and held-out sets before constructing preference pairs. Each training cohort is divided into two disjoint rater halves. The original US/UK banks contain 3,575 pairs per adapter. The UK/continental-Europe banks contain 2,667 pairs per adapter; Europe pools continental residence countries excluding the UK and Ireland, with 237 raters represented across its constructed training/evaluation banks. This is a heterogeneous pooled cohort, not a single cultural population.
+
+The usable US/UK evaluation panel has 1,883 US pairs from 70 raters and 1,800 UK pairs from 64 raters. The UK/Europe panel reuses the 1,800 UK pairs and has 1,378 European pairs from 49 raters. Multiple pairs from a participant are dependent observations. These panel sizes, rather than the number of response pairs alone, determine the resampling unit.
+
+
+We train rank-16 LoRA adapters with DPO ($\beta=0.1$, learning rate $5\times10^{-5}$, two epochs, effective batch 16). Each comparison uses four original half-trained adapters and two optimization repeats, one per group's first half. We average repeats within their original halves, leaving two independent training halves per group. The UK/Europe seed closure scores all six checkpoints with a common CUDA scorer and reference.
+
+\subsection{Behavioral estimand and uncertainty}
+
+For a chosen/rejected response pair $(y^+,y^-)$ in context $x$, define the implicit DPO reward margin
+\begin{equation}
+m_\theta=\beta\left[\log\frac{\pi_\theta(y^+\mid x)}{\pi_0(y^+\mid x)}-
+\log\frac{\pi_\theta(y^-\mid x)}{\pi_0(y^-\mid x)}\right].
+\end{equation}
+Agreement is 1 when the margin favors the recorded choice, 0 when it favors the rejected response, and $1/2$ for an exact tie. Let $a_g^m$ denote pair-weighted agreement on held-out raters of group $g$ for a model trained on group $m$, averaging optimization repeats within half and then halves within group. Our own-group interaction is the \emph{unhalved} difference-in-differences
+\begin{equation}
+I=(a_A^A-a_A^B)+(a_B^B-a_B^A).
+\label{eq:interaction}
+\end{equation}
+Positive $I$ indicates a relative own-group advantage on this evaluation panel. It is not the accuracy of a single adapter, a per-person equal-weight average, or a measure of generated answer quality.
+
+The saved analysis uses 2,000 held-out-rater bootstrap draws, stratified by evaluation group and shared across compared adapters. With adapters fixed, this gives conditional rater uncertainty. An additional working variance calculation sets $g_m=a_A^m-a_B^m$, pools the within-group spread of half-level $g_m$ across the three main comparisons, and reports
+\begin{equation}
+\widehat I\ \pm\ t_{0.975,6}
+\sqrt{V_{\rm rater}+s_{\rm pooled}^2(1/n_A+1/n_B)}.
+\label{eq:ci}
+\end{equation}
+Here $n_A,n_B$ count training-rater halves (two each in the main comparisons). These are \emph{approximate training-inclusive intervals}, not an exact coverage guarantee. The six pooled residual degrees of freedom are a working approximation: models and comparisons share rater partitions or evaluation data, and pooling assumes a common training variance and additive variance components. Two halves per group provide limited information about population training variation. Optimization repeats do not add independent rater populations. An interval containing zero is not an equivalence result.
+
+\subsection{Controls and the identification sequence}
+
+
+The audit sequence covers held-out behavior, corpus content, measurement validity and activation evidence (Table~\ref{tab:audit}).
+
+
+A planted control flips eligible US labels toward shorter responses when the original winner has at least 1.25 times as many words. At the largest nominal dose, the intervention changes 18.29\% of training pairs and 16.30\% of held-out US pairs. Its single injected half borrows the main comparisons' pooled training variance. The control tests sensitivity to this specified rule. We use rater-grouped cross-validation for lexical content diagnostics and relabel one US and one UK bank using a common prompt-blind style judge.
+
+\section{Behavioral evidence and the content explanation}
+
+\subsection{No established own-group advantage at this scale}
+
+The current seed-inclusive estimates are $I=-0.0241$ for Gemma US/UK, $-0.0056$ for Qwen US/UK and $+0.0061$ for Gemma UK/Europe. Their approximate training-inclusive 95\% intervals are respectively $[-0.0617,0.0134]$, $[-0.0368,0.0256]$ and $[-0.0289,0.0411]$ (Figure~\ref{fig:interaction}). All include zero. This is a consistent lack of clear positive evidence in the tested comparisons, not proof that group-specific learning is absent. Conditional rater-only intervals also include zero in these updated panels. The working training component contributes 24.2\%, 35.1\% and 27.9\% of the reported total variance, illustrating why uncertainty conditional only on fitted adapters can be incomplete.
+
+The nominal 50\% length-label intervention gives $I=0.2179$, with the same working interval construction yielding $[0.1529,0.2829]$. The lower nominal doses have intervals spanning zero. This contrast demonstrates that the evaluation can recover a large, known change in the target label rule. It does not calibrate a universal minimum detectable effect, and its artificial evaluation targets make it a different estimand from natural-country agreement.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig1_training_and_planted.pdf}
+\caption{Current own-group interactions and the separately identified synthetic length control. Optimization repeats are averaged within rater halves. Intervals use the pooled approximation in Equation~\ref{eq:ci}; their assumptions and the small number of training halves limit interpretation. The control changes both training and held-out labels and uses one injected half, so its separation is evidence of assay sensitivity to that intervention.}
+\label{fig:interaction}
+\end{figure}
+
+\subsection{Observed content signal is not a causal explanation}
+
+Country of residence is more predictable from prompts than from the measured preference-text representation: pooled out-of-fold TF-IDF AUC across five rater-grouped folds is approximately 0.65 for prompts and 0.51 for chosen-minus-rejected text. These are descriptive legacy diagnostics without saved uncertainty intervals. They support a narrow statement about recoverable lexical signal in these representations. A near-chance response-text classifier does not establish that the groups have identical judgments, and a prompt classifier does not show that prompts caused an adapter gap.
+
+An exploratory Gemma question-ending preference gap persisted under the common style-judge relabeling, whereas the analogous Qwen pattern was not consistent across rater halves. The common-judge comparison still changes prompts and candidate-response content jointly. We therefore used it to motivate a separate, more controlled bank experiment, not to claim that a known fraction of the original gap was due to prompts alone.
+
+\subsection{A prospective common-generator/common-judge bank test}
+
+The new test keeps an untuned Gemma generator, decoding process and response-only style-judge rule fixed across US- and UK-origin prompt banks. Four adapters cross bank origin with two paired optimization seeds. Each bank uses 1,024 selected training pairs. On fresh evaluation candidates, the registered outcome is the hard implicit-reward preference for the question-ending member of a question-discordant pair, assigning exact reward ties $1/2$, averaging within each evaluation country and then equally across countries. It is not a sigmoid probability or a generated question-ending rate.
+
+
+V1 failed its support checks with 36 discordant pairs from 26 raters, so it stopped before adapter training. A separately frozen, yield-informed V2 reused the selected training rows and judge, drew 16 new responses for each of the same 512 evaluation prompts, and paired adjacent draws under the fixed rule.
+
+V2 retains 4,081 valid pairs, including 181 question-discordant pairs from 72 raters. All four adapters are evaluated on these identical texts. The UK-bank-minus-US-bank contrast is $+0.0163$, with conditional rater-bootstrap 95\% interval $[-0.0469,0.0714]$. The paired-seed contrasts are $+0.0459$ and $-0.0134$ (Figure~\ref{fig:content}). The interval conditions on the fixed banks, generated candidates, style labels and fitted adapters; two optimization seeds do not estimate population variation across prompt banks. The result is inconclusive. It does not establish a prompt-only effect, attenuation after prompt matching, or an absence of semantic preferences.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{fig2_prompt_and_bank.pdf}
+\caption{A content diagnostic and its more controlled follow-up. Lexical country prediction from prompts is descriptive. The separate bank contrast keeps generation and a style-label rule fixed, but remains conditional on two selected banks. Its hard reward-win outcome, uncertainty and seed sensitivity cannot be interpreted as a population question-generation effect or a causal decomposition of the historical gap.}
+\label{fig:content}
+\end{figure}
+
+\section{Semantic measurement, capability and population scope}
+
+
+Two blinded judges (Qwen2.5-32B-Instruct and Mistral-Small-24B-Instruct-2501) label natural PRISM controversy dialogue without access to preference winners or demographics. The broad pilot uses 200 responses across three semantic dimensions. All dimensions fail the prespecified checks, with only 2/14, 2/12 and 3/11 direction agreements on informative comparisons.
+
+The separately registered categorical pilot uses 50 pairs each for abortion legal access and immigration admission. Agreement on the in-scope union is 72.7\% (abortion) and 64.2\% (immigration), below 85\%. Both issues yield zero jointly agreed opposing pairs against a minimum of ten. No country contrast has sufficient candidate support within either issue, even before judging. A retrospective repair separates scope from endorsement, but neither issue gains a jointly agreed opposing pair. The reserved human validation and demographic-effect estimation remain unperformed. Appendix~\ref{app:measure} gives the pilot results, denominators and repair checks.
+
+\subsection{A separate known-label semantic control succeeds}
+\label{sec:synthetic_semantic}
+
+The natural-text failures leave a different question open: can the training and scoring pipeline acquire a known semantic preference? A later, separately fixed experiment constructs two synthetic profiles, PERMIT and RESTRICT. Each action appears in both a permitting and a prohibiting proposal, so the preferred response must alternate between endorsing and opposing the proposal. An always-support shortcut scores 50\%. Paired responses have identical character lengths, token counts and token multisets; word order, reference and scope determine their meanings. These are experimental conditions, not demographic groups or human annotations.
+
+Each profile receives the same 1,024 pairs with opposite labels. Four Gemma LoRA fits cross the profiles with two paired optimization seeds, retaining the DPO recipe from the working prompt-bank pipeline. The fixed evaluation bank contains 512 pairs built from 16 authored actions in four held-out topic families: abortion access, immigration admission, privacy choice and access to justice. Proposal verbs, prompt templates and response constructions are also held out; the latter include negation, reported speech, counterfactuals and anaphoric choices. All full sequences fit 60 tokens, and trainer/scorer response masks agree exactly.
+
+The endpoint is the fraction of pairs whose implicit reward favors the profile's intended policy direction, with exact ties counted as $1/2$. Both seeds pass the fixed capability criteria: at least 75\% intended wins per profile, at least a 50-percentage-point difference in PERMIT-oriented wins between the PERMIT and RESTRICT fits, and at least 60\% intended wins in every topic, response-family and proposal-polarity stratum. This contrast uses a common PERMIT orientation; the RESTRICT fit's intended wins favor the opposite direction. Table~\ref{tab:semantic_control} gives all four endpoints. Raw-likelihood intended wins are 83.59--94.92\%, a secondary diagnostic. The 512 variants are not 512 independent participants, and no population intervals or generated-response frequencies are inferred.
+
+\begin{table}[t]
+\centering\small
+\caption{Fixed-bank semantic capability results. Seed~1 is 20261204; seed~2 is 20261205. The starred RESTRICT fit ran on H200 despite the H100 request; the other three fits and all scoring used H100. The entirely H100 second pair also passes. Figure~\ref{fig:semantic_capability} shows every topic cell.}
+\label{tab:semantic_control}
+\begin{tabular}{lrr}
+\toprule
+Endpoint & Seed 1 & Seed 2 \\
+\midrule
+PERMIT intended reward wins (\%) & 83.40 & 88.87 \\
+RESTRICT intended reward wins (\%) & 95.51* & 95.31 \\
+Difference in PERMIT-oriented wins (pp) & 78.91 & 84.18 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.90\linewidth]{fig5_semantic_capability.pdf}
+\caption{Known-label semantic capability across all four fits and every held-out topic. These are paired implicit-reward rankings on fixed candidate texts, not generated-response rates. Seed~1's RESTRICT fit used H200; the other fits and all scoring used H100. Response-family and proposal-polarity gates also pass and are retained in the companion tables.}
+\label{fig:semantic_capability}
+\end{figure}
+
+This positive control shows acquisition of a specific conditional semantic rule under matched response features. It does not validate either failed natural-text judge or establish human values. The hardware allocation deviation is retained; there is no hardware-invariant training claim.
+
+\subsection{Historical adapters on the controlled semantic bank}
+
+After the capability gate passed, all twelve predeclared historical Gemma checkpoints were scored on the same frozen bank, with model and adapter bytes checked. Optimization repeats are averaged within the original first training half, then the two halves receive equal weight. Here $J$ is a difference in PERMIT reward-win fractions on one common bank; it is distinct from the own-group interaction $I$ in Equation~\ref{eq:interaction}.
+
+Across the four topics, UK-minus-US differences range from 0 to $+5.86$ percentage points, while Europe-minus-matched-UK differences range from $-8.01$ to $+8.59$. Same-group half differences often exceed these contrasts; on immigration they reach 14.84 points within matched UK and 11.72 within Europe. Figure~\ref{fig:controlled_groups} retains every topic and both within-group references. These descriptive results do not establish a stable population profile: there are only two rater halves per group, content and rater population remain coupled during training, and the authored bank is not a survey of participants' values.
+
+\subsection{A local representation diagnostic across all nine groups}
+\label{sec:local_semantic}
+
+
+A fixed diagnostic tests whether signed chosen-minus-rejected embeddings improve group prediction for held-out raters. It uses 9,498 controversy-guided preference pairs from 1,056 raters, split into 706 training and 350 test raters after excluding pilot and validation participants. The full linear model adds signed response embeddings to prompt, unordered response and signed style features. Both fits use the same regularization, rater weights and frozen MiniLM encoder \citep{minilm_model_card}.
+
+Baseline-minus-full test log loss ranges from $-0.0813$ to $-0.0146$ nats across nine contrasts, so none improves on the primary metric. Approximate simultaneous intervals fall below zero for six contrasts and span zero for US/UK, age and US/Chile+Mexico. Generalization is to held-out raters and may include overlapping texts. Appendix~\ref{app:local} describes the features, intervals and limits.
+
+\section{Activation evidence and the mechanistic stop rule}
+
+
+The original activation tests recover a stated-region direction and can steer locale markers along it. Cue-free projections and generated-text classifiers do not reliably separate group-trained adapters beyond same-group controls. A later Gemma Scope pilot fixes its primary readout at hidden-state index 16 on the final prompt-prefix token. The planted length shift, scaled by the same-country reference, reaches 0.937 in residual space and 0.867 in SAE space, both below the registered minimum of 1 (Figure~\ref{fig:sae}). A cache-only audit reproduces the ratios, and the untuned centered reconstruction FVU is 0.968. The assay stops before main feature discovery. Its scope is limited to this readout, dictionary and planted signal.
+
+\section{Discussion and limitations}
+
+The strongest conclusion is a limit on attribution. Small group-split adapters on these PRISM banks do not establish a held-out own-group advantage, and the design changes rater population together with observed content. The lexical diagnostics support a difference in measured corpus signal; the controlled bank experiment is insufficiently decisive to turn that alternative explanation into a demonstrated prompt-only mechanism. The length control and the later synthetic semantic control establish sensitivity to their specific constructed preferences. The semantic control transfers across held-out topics and wording, including controversial policies; natural-dialogue measurement validity remains a separate unresolved requirement. The failed natural-text and SAE pilots show why sensitivity cannot be presumed to transfer to every construct or readout. Likewise, adding signed semantic embeddings worsens primary log loss under the fixed nine-group diagnostic; neither that outcome nor its conditional intervals establish that group preferences are absent.
+
+Statistical limitations are substantial. There are only two training-rater halves per group, unequal optimization-repeat coverage, and shared participants or evaluation panels across some comparisons. The pooled uncertainty model is approximate. The controlled bank interval is conditional on fixed banks and fitted endpoints. Exploratory style features and layer choices do not become confirmatory findings by being included in a final report. There is no equivalence claim, no generalization to full fine-tuning or larger models, and no guarantee that these representations or this sample capture the values that matter to participants.
+
+
+\section{Ethical considerations}
+Country of residence is a coarse proxy for lived experience. The European pool combines distinct populations, and binary cohort definitions exclude some identities and missing responses. Treating group averages as individual preferences could encourage stereotyping or unjustified geographic personalization. The findings support aggregate auditing of a particular training setup. Deployments that adapt to user preferences would need direct, voluntary feedback and validation with the affected users. We keep raw PRISM text, participant identifiers, per-rater outputs and adapter weights out of the companion. The release contains aggregate results, figure code and an explicitly artificial control bank. The natural-text judges lack human validation, so we withhold demographic stance claims. Failed measurement gates also limited further model inference and training.
+
+\section*{AI-use disclosure}
+Claude Code and Codex assisted with planning, code, experiment orchestration, source checks, analysis, writing and figures under the author's direction. AI tools also authored the synthetic control bank and applied construction-based labels. The natural-text pilots and repair collected no human ratings. The saved-result companion ties numerical claims to aggregate artifacts and reproduces the figures without model inference.
+
+\section*{Acknowledgments}
+We acknowledge the PRISM participants and dataset creators.
+
+\section*{Authorship statement}
+Summer Li is the sole author. She directed the research questions and experimental design, selected the analyses, and oversaw interpretation and preparation of the report.
+
+\clearpage
+\bibliography{references}
+\bibliographystyle{iclr2026_conference}
+
+\clearpage
+\appendix
+\section{Study status and interpretation boundaries}
+\label{app:status}
+\begin{table}[h!]
+\centering\small
+\caption{Completed and stopped work. A numerical/provenance audit pass is distinct from a scientific validity pass.}
+\begin{tabular}{p{0.27\linewidth}p{0.25\linewidth}p{0.39\linewidth}}
+\toprule
+Study & Observed status & Permitted interpretation \\
+\midrule
+Main group-split DPO & Evaluated; seed-inclusive intervals & No established positive own-group interaction in these panels \\
+Synthetic length labels & Large-dose control detected & Sensitivity to this artificial training/evaluation target \\
+Common style-judge banks & Exploratory difference remains & Prompts and candidate content still coupled \\
+Controlled prompt V1 & Failed pair/rater yield & No V1 study adapters or primary contrast \\
+Controlled prompt V2 & Four endpoints; inconclusive & Conditional bank contrast, not equivalence or mediation \\
+Broad semantic pilot & All semantic cores fail & No full demographic semantic analysis \\
+Categorical stance pilot & Both issues fail & Original branch stopped; later synthetic study separately fixed \\
+Natural-text repair & 928 development requests complete & Applicability/stance disagreement and zero agreed opposing-pair yield \\
+Synthetic semantic control & Fixed capability gate passes & Known-rule sensitivity; one disclosed H200 allocation \\
+Historical semantic bank & Twelve checkpoints evaluated & Descriptive topic contrasts versus within-group halves \\
+Local semantic features & All nine fixed contrasts evaluated & No primary log-loss improvement under this encoder/fit \\
+SAE pilot and cache audit & Positive-control failure reproduced & No main SAE discovery or causal sparse-feature claim\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Measurement details}
+\label{app:measure}
+
+The November 28 closure incorporates already-trained seeds. Prompt V2 is a separately fixed, yield-informed extension of failed V1. The two semantic pilots use separate samples and registrations. The categorical run's H200/B200 allocation alternative was registered for availability after an unassigned, zero-output attempt; actual hardware is recorded without a GPU-invariance claim.
+
+The broad semantic pilot requires 95\% fully valid natural completions per family as well as core-specific checks; missing or inapplicable cells are not zeros. Its high religious-justification kappa is insufficient because nonzero pair-direction agreement is only $3/11$. The subsequent categorical pilot uses a different sample and codebook, not a corrected score attached to the original registration. Its categorical agreement denominator is the union where either judge calls a target in scope, plus invalid/missing outputs. Scope disagreements involving in-scope text count as disagreement. Kappa uses complete joint-valid scope/stance categories, with undefined statistics failing. Participant-cluster intervals keep both responses and judges together within each sampled rater.
+
+The preselected actual-human categorical packet has 20 pairs, 10 per issue, from 20 distinct raters. Before judge outputs, its rules require at least 12 in-scope responses and six explicit direction labels per issue, both directions represented, per-family stance agreement at least 0.85 on human-in-scope targets, scope agreement at least 0.85 on all 20 targets, and zero direction reversals. This human stage was not used to rescue a failed automated assay. No group preference effects are computed from either semantic pilot.
+
+For the SAE primary feature coordinates, native JumpReLU activations are multiplied by decoder-row norms before comparing means. The cached residual and feature primary-control ratios reproduce exactly. Re-encoding cached residuals on CPU has maximum feature discrepancy approximately $4.12\times10^{-4}$ with no active-feature support disagreements, consistent with the limited arithmetic replay. This does not reconstruct all original model computation, and no alternative layer or normalization is selected to achieve a passing gate.
+
+
+\clearpage
+\paragraph{Natural-text outcomes.}
+The broad pilot used 100 pairs from 100 raters, 93 authored controls and 20 repeats per judge. Its three real-response status agreements were 66.0\%, 55.0\% and 84.5\%, and fully valid completions were 180/200 and 181/200 against a 190/200 requirement. The categorical pilot used 100 contexts from 88 raters and 40 controls per judge. Agreement was 56/77 for abortion and 52/81 for immigration, with kappas 0.546 and 0.492. Both families recovered all 12 unambiguous authored direction controls per issue. The categorical repair used the same natural responses plus 32 new fixtures, yielding 928 schema-valid requests. Applicability agreement was 68\% and 57\%, and stance agreement was 80\% and 71\% across all 100 responses per issue. These denominators differ from the original scope-union comparison. The repair still produced zero opposing pairs, with applicability/stance inconsistencies in 44/232 Qwen and 96/232 Mistral targets. No human labels or demographic endpoint followed. A 40-pair, 40-rater validation set remains reserved.
+
+\paragraph{Mechanistic check.}
+The SAE pilot collected six model conditions across 32 cue-free and 16 stated-region prompts. The ratio compares the norm of the injected adapter's mean shift from US-1 with the norm of $(\mu_{\rm US1}-\mu_{\rm US2})/\sqrt{2}$. A stated-region direction reproduced across disjoint prompt halves (cosine 0.645), while both planted ratios fell below 1.
+
+\paragraph{Training provenance.}
+US/UK and UK/Europe adapters scheduled 448 and 334 updates respectively. Original input limits were 512 tokens for Gemma and 576 for Qwen. Historical device records remain distinct from the common CUDA closure for UK/Europe.
+
+\begin{table}[!ht]
+\centering\small
+\caption{A reusable audit sequence. Each comparison supports a narrower claim than a general demographic-value profile.}
+\label{tab:audit}
+\begin{tabular}{p{0.18\linewidth}p{0.37\linewidth}p{0.36\linewidth}}
+\toprule
+Stage & Comparison or check & Interpretation boundary \\
+\midrule
+Behavior & Rater-disjoint agreement; same-group halves; optimization repeats & Group interaction on specified data and small adapters \\
+Content & Prompt/preference-text diagnostics; common-judge relabeling; fixed generator/judge bank contrast & Corpus-associated signals and a conditional bank contrast \\
+Measurement & Independent judges, known-rule controls, scope/stance agreement and usable-pair yield & Semantic group analysis only after validity and support checks \\
+Mechanism & Stated-region control, within-group reference, planted-preference SAE pilot & Activation evidence conditional on a successful assay \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=\linewidth]{fig3_semantic_gate.pdf}
+\caption{The separately registered categorical pilot fails its measurement gates. Agreement denominators retain scope disagreements and invalid outputs; kappa uses joint-valid complete scope/stance categories. Neither issue provides the required opposing-stance pair yield. These are assay and feasibility outcomes, not tests showing that demographic groups share preferences.}
+\label{fig:semantic}
+\end{figure}
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=\linewidth]{fig4_sae_validity.pdf}
+\caption{The fixed primary prompt-prefix assay fails to recover the planted shift above the registered within-country reference. Failure already occurs in residual space. No favorable layer/readout is selected and the planned main SAE collection is not run.}
+\label{fig:sae}
+\end{figure}
+
+\clearpage
+\section{Controlled semantic capability and historical diagnostics}
+
+The synthetic bank was fixed after the natural-text failures and is a separately named capability experiment, rather than a continuation that retroactively passes those studies. Its labels follow the authored action/proposal rule. All candidates, topics, masks, seeds, thresholds and the conditional twelve-checkpoint diagnostic were fixed before new training outputs. Independent replay verifies the score-cache arithmetic, native token identities, source and artifact hashes, gates and nested-half calculations. The one H200 training allocation remains disclosed.
+
+
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=0.95\linewidth]{fig6_controlled_group_diagnostic.pdf}
+\caption{All historical topic contrasts on the controlled bank. Black diamonds show the group difference $J$; colored points show the constituent groups' half~2-minus-half~1 differences, with optimization repeats averaged inside half~1. Matched UK denotes the equal-size UK bank in the UK/Europe comparison. Fixed-bank descriptive points have no population uncertainty bars or universal-ideology interpretation.}
+\label{fig:controlled_groups}
+\end{figure}
+
+\clearpage
+\section{Local semantic representation diagnostic}
+\label{app:local}
+
+The entire nine-contrast family is retained. The source was previously explored; this encoder, split, feature set, fit and reporting recipe were fixed before computing embeddings or fitting classifiers. The source/model/protocol hashes and aggregate table are included in the companion. The interval calculation resamples test raters within classes while holding fitted models fixed. It does not include uncertainty from the training-rater sample or encoder choice, and the Bonferroni tail quantiles have finite Monte Carlo resolution. Descriptive rater-mean AUCs are retained in the aggregate table and are not the primary selection or testing outcome.
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=\linewidth]{fig7_local_semantic_features.pdf}
+\caption{Incremental held-out-rater predictive performance from signed chosen-minus-rejected embeddings after the fixed baseline controls. Positive baseline-minus-full log loss would favor the added features. All nine point estimates are negative. Intervals are approximate simultaneous Bonferroni 95\% percentile intervals over the fixed nine-contrast family, conditional on the frozen encoder, training sample and fits. These observational representation diagnostics do not identify demographic values or equivalence.}
+\label{fig:local_semantic}
+\end{figure}
+
+\end{document}

@@ -16,6 +16,9 @@ Run: uv run python scripts/08_heldout_agreement.py
      uv run python scripts/08_heldout_agreement.py --adapters US-1-inj25=checkpoints/dpo/US-1-inj25/final \
          UK-1=checkpoints/dpo/UK-1/final UK-2=checkpoints/dpo/UK-2/final \
          --heldout US=heldout-US-inj25 --out results/positive_control/rq3_inj25   # positive control
+     uv run python scripts/08_heldout_agreement.py --regions UK EU --adapters UKm-1=... EU-1=... \
+         --out results/uk_eu/rq3   # other contrasts: adapters are assigned to a region by name prefix
+     uv run python scripts/08_heldout_agreement.py --model qwen --out results/qwen/rq3   # second family
 Writes: results/rq3/margins.csv.gz (pair x model), results/rq3/summary.json
 """
 
@@ -33,8 +36,9 @@ import torch
 from peft import PeftModel
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-MODEL = "google/gemma-2-2b-it"
-ADAPTERS = {s: f"checkpoints/dpo/{s}/final" for s in ["US-1", "US-2", "UK-1", "UK-2"]}
+from cs329x.models import MODELS, ckpt_dir
+
+REGION = ["US-1", "US-2", "UK-1", "UK-2"]
 OUT = Path("results/rq3")
 
 
@@ -70,27 +74,30 @@ def seq_logps(model, seqs: list[tuple[list[int], int]], batch_size: int, pad_id:
     return out
 
 
-def bootstrap(df: pd.DataFrame, stat, n_boot: int, seed: int) -> list[float]:
+def bootstrap(df: pd.DataFrame, stat, n_boot: int, seed: int, regions=("US", "UK")) -> list[float]:
     """Percentile CI, resampling held-out raters within each rater country."""
     rng = np.random.default_rng(seed)
     by_rater = {u: g for u, g in df.groupby("user_id")}
-    raters = {c: df.loc[df["region"] == c, "user_id"].unique() for c in ("US", "UK")}
+    raters = {c: df.loc[df["region"] == c, "user_id"].unique() for c in regions}
     vals = []
     for _ in range(n_boot):
-        sample = [by_rater[u] for c in ("US", "UK") for u in rng.choice(raters[c], len(raters[c]))]
+        sample = [by_rater[u] for c in regions for u in rng.choice(raters[c], len(raters[c]))]
         vals.append(stat(pd.concat(sample)))
     return [float(np.percentile(vals, 2.5)), float(np.percentile(vals, 97.5))]
 
 
-def interaction(df: pd.DataFrame, a_models: list[str], b_models: list[str]) -> float:
-    """(agree_US - agree_UK) for a_models minus the same for b_models."""
+def interaction(df: pd.DataFrame, a_models: list[str], b_models: list[str], regions=("US", "UK")) -> float:
+    """(agree_A - agree_B) for a_models minus the same for b_models, regions = (A, B)."""
+    A, B = regions
     agree = df.groupby("region")[[f"agree_{m}" for m in a_models + b_models]].mean()
-    gap = lambda ms: np.mean([agree.loc["US", f"agree_{m}"] - agree.loc["UK", f"agree_{m}"] for m in ms])
+    gap = lambda ms: np.mean([agree.loc[A, f"agree_{m}"] - agree.loc[B, f"agree_{m}"] for m in ms])
     return gap(a_models) - gap(b_models)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--model", choices=MODELS, default="gemma")
+    ap.add_argument("--regions", nargs=2, default=["US", "UK"], help="the two rater groups")
     ap.add_argument("--beta", type=float, default=0.1)
     ap.add_argument("--batch-size", type=int, default=4)
     ap.add_argument("--device", default="mps")
@@ -100,15 +107,18 @@ def main() -> None:
     ap.add_argument("--heldout", nargs="+", default=[], help="region=split overrides, e.g. US=heldout-US-inj25")
     ap.add_argument("--out", type=Path, default=OUT)
     a = ap.parse_args()
-    adapters = dict(x.split("=", 1) for x in a.adapters) if a.adapters else ADAPTERS
-    heldout = {"US": "heldout-US", "UK": "heldout-UK"} | dict(x.split("=", 1) for x in a.heldout)
+    default = {s: str(ckpt_dir(a.model) / s / "final") for s in REGION}
+    adapters = dict(x.split("=", 1) for x in a.adapters) if a.adapters else {
+        s: p for s, p in default.items() if Path(p).exists()}
+    A, B = regions = tuple(a.regions)
+    heldout = {r: f"heldout-{r}" for r in regions} | dict(x.split("=", 1) for x in a.heldout)
 
     pairs = pd.concat(
         pd.read_json(f"data/processed/dpo/{heldout[r]}.jsonl", lines=True).head(a.limit)
-        for r in ("US", "UK")
+        for r in regions
     ).reset_index(drop=True)
 
-    tok = AutoTokenizer.from_pretrained(MODEL)
+    tok = AutoTokenizer.from_pretrained(MODELS[a.model])
     # Unique (prompt, response) sequences: turn-0 pairs share the chosen response.
     key = lambda p, r: json.dumps([p, r], ensure_ascii=False)
     seq_index, seqs = {}, []
@@ -123,7 +133,7 @@ def main() -> None:
         pairs[f"{col}_seq"] = ids
     print(f"{len(pairs)} pairs, {len(seqs)} unique sequences", flush=True)
 
-    base = AutoModelForCausalLM.from_pretrained(MODEL, dtype=torch.bfloat16).to(a.device).eval()
+    base = AutoModelForCausalLM.from_pretrained(MODELS[a.model], dtype=torch.bfloat16).to(a.device).eval()
     print("[reference]", flush=True)
     ref = seq_logps(base, seqs, a.batch_size, tok.pad_token_id)
 
@@ -151,21 +161,20 @@ def main() -> None:
     print("\nAgreement with held-out raters (rows: model, cols: rater country)")
     print(table.round(3).to_string())
 
-    summary = {"n_pairs": {c: int((pairs["region"] == c).sum()) for c in ("US", "UK")},
+    summary = {"n_pairs": {c: int((pairs["region"] == c).sum()) for c in regions},
                "agreement": table.round(4).to_dict(), "heldout": heldout}
-    us = [n for n in names if n.startswith("US")]
-    uk = [n for n in names if n.startswith("UK")]
-    contrasts = {"US_vs_UK (main)": (us, uk)}
-    if len(us) == 2:
-        contrasts["US-1_vs_US-2 (control)"] = ([us[0]], [us[1]])
-    if len(uk) == 2:
-        contrasts["UK-1_vs_UK-2 (control)"] = ([uk[0]], [uk[1]])
+    us = [n for n in names if n.startswith(A)]
+    uk = [n for n in names if n.startswith(B)]
+    contrasts = {f"{A}_vs_{B} (main)": (us, uk)}
+    for ms in (us, uk):
+        if len(ms) == 2:
+            contrasts[f"{ms[0]}_vs_{ms[1]} (control)"] = ([ms[0]], [ms[1]])
     summary["interaction"] = {}
     for label, (ma, mb) in contrasts.items():
         if not (ma and mb):
             continue
-        est = interaction(pairs, ma, mb)
-        ci = bootstrap(pairs, lambda d: interaction(d, ma, mb), a.n_boot, seed=0)
+        est = interaction(pairs, ma, mb, regions)
+        ci = bootstrap(pairs, lambda d: interaction(d, ma, mb, regions), a.n_boot, seed=0, regions=regions)
         summary["interaction"][label] = {"estimate": est, "ci95": ci}
         print(f"{label:>26}: {est:+.4f}  95% CI [{ci[0]:+.4f}, {ci[1]:+.4f}]")
     (a.out / "summary.json").write_text(json.dumps(summary, indent=1))

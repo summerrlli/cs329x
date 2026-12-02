@@ -50,6 +50,10 @@ SPLITS = {  # name: (group-A test, group-B test) on the survey row
     "region: US+UK vs non-Anglo": (
         lambda r: r["location"]["special_region"] in {"US", "UK"},
         lambda r: r["location"]["special_region"] in NON_ANGLO),
+    "region: UK vs continental Europe (residence)": (
+        lambda r: r["location"]["reside_country"] == "United Kingdom",
+        lambda r: r["location"]["reside_region"] == "Europe"
+        and r["location"]["reside_country"] not in {"United Kingdom", "Ireland"}),
 }
 
 
