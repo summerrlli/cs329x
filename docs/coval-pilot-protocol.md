@@ -14,4 +14,6 @@ This exploratory protocol was written after the overlap audit and before inspect
 
 Use 2,000 paired rater-multiplier bootstrap draws (seed 32901). In each draw, give each rater a positive exponential weight, normalized to mean one within their country and fold. Use the same rater weight for all their pairs and refit the predictors in each draw with the original support held fixed. Report the 2.5th and 97.5th percentiles. This is exploratory uncertainty over raters on fixed observed prompts and splits. It does not assess generalization to new prompts or performance of a future DPO adapter.
 
+The initial run stopped at a duplicate prompt–rater assessment before calculating any scores. The pre-score resolution was to drop every assessment in any repeated prompt–rater group, including repeats elsewhere in the task blocks. A count based solely on prompt and rater IDs identified 44 such groups in the two countries.
+
 Advance to matched DPO only if both the full and leave-one-prompt-out primary estimates improve log loss by at least **0.01 nats per vote** and both paired intervals lie strictly above zero. The threshold is a pragmatic pilot decision rule, not a general minimum detectable effect or a claim of equivalence. Report all outcomes regardless of the decision. The audit, script and report publish aggregate results only.
