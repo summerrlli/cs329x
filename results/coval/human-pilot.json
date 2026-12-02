@@ -1,0 +1,188 @@
+{
+  "advance_to_matched_dpo": false,
+  "bootstrap_draws": 2000,
+  "endpoint": "personal",
+  "excluded_repeated_prompt_rater_groups": 44,
+  "minimum_improvement_nats": 0.01,
+  "most_rated_prompt_strict_raters": 436,
+  "results": {
+    "all_matched": {
+      "by_country": {
+        "United Kingdom": {
+          "brier_improvement": -0.021681369138748356,
+          "log_loss_improvement": -0.05352990039463783,
+          "own_log_loss": 0.5150912513658829,
+          "pooled_log_loss": 0.4615613509712449
+        },
+        "United States": {
+          "brier_improvement": -0.008233916715390928,
+          "log_loss_improvement": -0.0219396471968921,
+          "own_log_loss": 0.5246699307060078,
+          "pooled_log_loss": 0.5027302835091157
+        }
+      },
+      "combined": {
+        "brier_improvement": -0.014957642927069642,
+        "log_loss_improvement": -0.03773477379576497,
+        "own_log_loss": 0.5198805910359453,
+        "pooled_log_loss": 0.48214581724018035
+      },
+      "distinct_pairs_across_folds": 331,
+      "distinct_prompts_across_folds": 69,
+      "folds": [
+        {
+          "fold": 1,
+          "log_loss_improvement": -0.05305582768569078,
+          "pairs": 101,
+          "prompts": 20,
+          "test_raters": {
+            "United Kingdom": 16,
+            "United States": 73
+          },
+          "test_votes": 752
+        },
+        {
+          "fold": 2,
+          "log_loss_improvement": -0.02718245923120387,
+          "pairs": 111,
+          "prompts": 24,
+          "test_raters": {
+            "United Kingdom": 15,
+            "United States": 72
+          },
+          "test_votes": 751
+        },
+        {
+          "fold": 3,
+          "log_loss_improvement": -0.08490212800549667,
+          "pairs": 85,
+          "prompts": 16,
+          "test_raters": {
+            "United Kingdom": 15,
+            "United States": 72
+          },
+          "test_votes": 663
+        },
+        {
+          "fold": 4,
+          "log_loss_improvement": -0.02137275680864684,
+          "pairs": 79,
+          "prompts": 16,
+          "test_raters": {
+            "United Kingdom": 15,
+            "United States": 72
+          },
+          "test_votes": 649
+        },
+        {
+          "fold": 5,
+          "log_loss_improvement": -0.002160697247786652,
+          "pairs": 137,
+          "prompts": 31,
+          "test_raters": {
+            "United Kingdom": 15,
+            "United States": 72
+          },
+          "test_votes": 791
+        }
+      ],
+      "paired_95_percent_interval_brier_improvement": [
+        -0.02423909071811624,
+        -0.014795704636406731
+      ],
+      "paired_95_percent_interval_log_loss_improvement": [
+        -0.06248764910600126,
+        -0.0357134616072876
+      ]
+    },
+    "exclude_most_rated_prompt": {
+      "by_country": {
+        "United Kingdom": {
+          "brier_improvement": -0.022741169338162136,
+          "log_loss_improvement": -0.056193515257031576,
+          "own_log_loss": 0.5058631836191269,
+          "pooled_log_loss": 0.4496696683620954
+        },
+        "United States": {
+          "brier_improvement": -0.008829547934564957,
+          "log_loss_improvement": -0.02345967925844082,
+          "own_log_loss": 0.5177253206574897,
+          "pooled_log_loss": 0.4942656413990491
+        }
+      },
+      "combined": {
+        "brier_improvement": -0.015785358636363545,
+        "log_loss_improvement": -0.0398265972577362,
+        "own_log_loss": 0.5117942521383083,
+        "pooled_log_loss": 0.47196765488057224
+      },
+      "distinct_pairs_across_folds": 325,
+      "distinct_prompts_across_folds": 68,
+      "folds": [
+        {
+          "fold": 1,
+          "log_loss_improvement": -0.05570337493500468,
+          "pairs": 95,
+          "prompts": 19,
+          "test_raters": {
+            "United Kingdom": 5,
+            "United States": 10
+          },
+          "test_votes": 273
+        },
+        {
+          "fold": 2,
+          "log_loss_improvement": -0.028290127597333944,
+          "pairs": 105,
+          "prompts": 23,
+          "test_raters": {
+            "United Kingdom": 6,
+            "United States": 10
+          },
+          "test_votes": 281
+        },
+        {
+          "fold": 3,
+          "log_loss_improvement": -0.08998479480567345,
+          "pairs": 79,
+          "prompts": 15,
+          "test_raters": {
+            "United Kingdom": 4,
+            "United States": 6
+          },
+          "test_votes": 194
+        },
+        {
+          "fold": 4,
+          "log_loss_improvement": -0.02289376364954642,
+          "pairs": 73,
+          "prompts": 15,
+          "test_raters": {
+            "United Kingdom": 4,
+            "United States": 6
+          },
+          "test_votes": 188
+        },
+        {
+          "fold": 5,
+          "log_loss_improvement": -0.0022609253011225197,
+          "pairs": 131,
+          "prompts": 30,
+          "test_raters": {
+            "United Kingdom": 8,
+            "United States": 13
+          },
+          "test_votes": 328
+        }
+      ],
+      "paired_95_percent_interval_brier_improvement": [
+        -0.025479652757876385,
+        -0.01553083434295296
+      ],
+      "paired_95_percent_interval_log_loss_improvement": [
+        -0.06570908916654011,
+        -0.03758008716307448
+      ]
+    }
+  }
+}

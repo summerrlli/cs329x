@@ -7,6 +7,7 @@ This project tests whether preference-tuned language models agree more often wit
 - [Main interval and length-control tables](results/final)
 - [STORM briefing on the CoVal follow-up](docs/coval-followups.md)
 - [CoVal matched-coverage audit](results/coval/coverage.json)
+- [CoVal held-out-rater pilot results](docs/coval-human-pilot-results.md) and [protocol](docs/coval-pilot-protocol.md)
 
 ## Reproduce the CoVal coverage audit
 
